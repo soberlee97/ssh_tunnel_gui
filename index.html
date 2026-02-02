@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSH 端口转发工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            color: #fff;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 24px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            color: #a0a0a0;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        input:focus, select:focus {
+            outline: none;
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 0 0 2px rgba(79, 172, 254, 0.5);
+        }
+        input::placeholder {
+            color: #666;
+        }
+        .info-box {
+            background: rgba(79, 172, 254, 0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-left: 3px solid #4facfe;
+        }
+        .info-box p {
+            color: #a0d8ef;
+            font-size: 13px;
+            margin: 5px 0;
+        }
+        .port-group {
+            display: flex;
+            gap: 15px;
+        }
+        .port-group .form-group {
+            flex: 1;
+        }
+        .mode-select {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            background: transparent;
+            color: #a0a0a0;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 13px;
+        }
+        .mode-btn:hover {
+            border-color: rgba(79, 172, 254, 0.5);
+        }
+        .mode-btn.active {
+            border-color: #4facfe;
+            background: rgba(79, 172, 254, 0.2);
+            color: #fff;
+        }
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            margin-top: 30px;
+        }
+        .btn {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-connect {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: #fff;
+        }
+        .btn-connect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(79, 172, 254, 0.4);
+        }
+        .btn-disconnect {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: #fff;
+        }
+        .btn-disconnect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(245, 87, 108, 0.4);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        .status {
+            text-align: center;
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+        .status.connected {
+            background: rgba(0, 255, 136, 0.2);
+            color: #00ff88;
+        }
+        .status.disconnected {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+        }
+        .preview {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 15px;
+            font-family: 'Consolas', monospace;
+            font-size: 12px;
+            color: #4facfe;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 SSH 端口转发工具</h1>
+        
+        <div class="form-group">
+            <label>SSH 命令</label>
+            <input type="text" id="sshCmd" placeholder="ssh -p 49670 root@xxx.aigate.cc">
+        </div>
+
+        <div class="info-box" id="infoBox" style="display:none;">
+            <p>端口: <span id="infoPort">--</span></p>
+            <p>域名: <span id="infoDomain">--</span></p>
+            <p>用户: <span id="infoUser">--</span></p>
+        </div>
+
+        <div class="form-group">
+            <label>SSH 密码</label>
+            <input type="password" id="password" placeholder="输入密码">
+        </div>
+
+        <label>转发模式</label>
+        <div class="mode-select">
+            <button class="mode-btn active" data-mode="local" onclick="setMode('local')">
+                📥 本地转发 (-L)<br>
+                <small>远程端口 → 本地</small>
+            </button>
+            <button class="mode-btn" data-mode="remote" onclick="setMode('remote')">
+                📤 远程转发 (-R)<br>
+                <small>本地端口 → 远程</small>
+            </button>
+        </div>
+
+        <div class="port-group">
+            <div class="form-group">
+                <label>本地端口</label>
+                <input type="text" id="localPort" value="26666">
+            </div>
+            <div class="form-group">
+                <label>远程端口</label>
+                <input type="text" id="remotePort" value="80">
+            </div>
+        </div>
+
+        <div class="preview" id="preview">命令预览: --</div>
+
+        <div class="btn-group">
+            <button class="btn btn-connect" id="connectBtn" onclick="connect()">建立隧道</button>
+            <button class="btn btn-disconnect" id="disconnectBtn" onclick="disconnect()" disabled>断开连接</button>
+        </div>
+
+        <div class="status disconnected" id="status">状态: 未连接</div>
+    </div>
+
+    <script>
+        let currentMode = 'local';
+        let parsedInfo = null;
+
+        document.getElementById('sshCmd').addEventListener('input', parseCmd);
+        document.getElementById('localPort').addEventListener('input', updatePreview);
+        document.getElementById('remotePort').addEventListener('input', updatePreview);
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === mode);
+            });
+            updatePreview();
+        }
+
+        async function parseCmd() {
+            const cmd = document.getElementById('sshCmd').value;
+            if (!cmd) {
+                document.getElementById('infoBox').style.display = 'none';
+                return;
+            }
+
+            const res = await fetch('/api/parse?cmd=' + encodeURIComponent(cmd));
+            const data = await res.json();
+            
+            if (data.error) {
+                document.getElementById('infoBox').style.display = 'none';
+                return;
+            }
+
+            parsedInfo = data;
+            document.getElementById('infoPort').textContent = data.port;
+            document.getElementById('infoDomain').textContent = data.domain;
+            document.getElementById('infoUser').textContent = data.user;
+            document.getElementById('infoBox').style.display = 'block';
+            updatePreview();
+        }
+
+        function updatePreview() {
+            if (!parsedInfo) {
+                document.getElementById('preview').textContent = '命令预览: 请先输入有效的SSH命令';
+                return;
+            }
+
+            const local = document.getElementById('localPort').value;
+            const remote = document.getElementById('remotePort').value;
+            let cmd;
+
+            if (currentMode === 'local') {
+                cmd = `ssh -CNg -L ${local}:127.0.0.1:${remote} ${parsedInfo.user}@${parsedInfo.domain} -p ${parsedInfo.port}`;
+            } else {
+                cmd = `ssh -CNg -R ${remote}:127.0.0.1:${local} ${parsedInfo.user}@${parsedInfo.domain} -p ${parsedInfo.port}`;
+            }
+            document.getElementById('preview').textContent = '命令预览: ' + cmd;
+        }
+
+        async function connect() {
+            const sshCmd = document.getElementById('sshCmd').value;
+            const password = document.getElementById('password').value;
+            const localPort = document.getElementById('localPort').value;
+            const remotePort = document.getElementById('remotePort').value;
+
+            if (!sshCmd || !password) {
+                alert('请填写SSH命令和密码');
+                return;
+            }
+
+            const res = await fetch('/api/connect', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    sshCmd, password, localPort, remotePort, mode: currentMode
+                })
+            });
+
+            const data = await res.json();
+            if (data.error) {
+                alert('连接失败: ' + data.error);
+                return;
+            }
+
+            updateStatus(true);
+        }
+
+        async function disconnect() {
+            await fetch('/api/disconnect');
+            updateStatus(false);
+        }
+
+        function updateStatus(connected) {
+            const status = document.getElementById('status');
+            const connectBtn = document.getElementById('connectBtn');
+            const disconnectBtn = document.getElementById('disconnectBtn');
+
+            if (connected) {
+                status.className = 'status connected';
+                status.textContent = '状态: 已连接 ✓';
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+            } else {
+                status.className = 'status disconnected';
+                status.textContent = '状态: 未连接';
+                connectBtn.disabled = false;
+                disconnectBtn.disabled = true;
+            }
+        }
+
+        // 定期检查状态
+        setInterval(async () => {
+            const res = await fetch('/api/status');
+            const data = await res.json();
+            updateStatus(data.running);
+        }, 3000);
+    </script>
+</body>
+</html>

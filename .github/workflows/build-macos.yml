@@ -1,0 +1,97 @@
+# GitHub Actions - 自动构建 macOS 版本
+# 推送到 main 分支或手动触发时执行构建
+
+name: Build macOS App
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'macos/**'
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:  # 允许手动触发
+
+jobs:
+  build-macos:
+    runs-on: macos-latest  # 使用GitHub提供的macOS Runner
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+          cache-dependency-path: macos/go.sum
+
+      - name: Install Dependencies
+        run: |
+          cd macos
+          go mod tidy
+          go mod download
+
+      - name: Build Binary (Intel)
+        run: |
+          cd macos
+          CGO_ENABLED=1 GOARCH=amd64 go build -o ssh_tunnel_amd64 .
+
+      - name: Build Binary (Apple Silicon)
+        run: |
+          cd macos
+          CGO_ENABLED=1 GOARCH=arm64 go build -o ssh_tunnel_arm64 .
+
+      - name: Create Universal Binary
+        run: |
+          cd macos
+          lipo -create -output ssh_tunnel_universal ssh_tunnel_amd64 ssh_tunnel_arm64
+
+      - name: Install Fyne CLI
+        run: go install fyne.io/fyne/v2/cmd/fyne@latest
+
+      - name: Package as .app
+        run: |
+          cd macos
+          fyne package -os darwin -name SSHTunnel
+
+      - name: Create DMG
+        run: |
+          cd macos
+          hdiutil create -volname "SSH Tunnel" -srcfolder SSHTunnel.app -ov -format UDZO SSHTunnel.dmg
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssh-tunnel-macos
+          path: |
+            macos/ssh_tunnel_universal
+            macos/SSHTunnel.app
+            macos/SSHTunnel.dmg
+          retention-days: 30
+
+  # 可选：同时构建Windows版本
+  build-windows:
+    runs-on: windows-latest
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
+      - name: Build Windows
+        run: |
+          go mod tidy
+          go build -ldflags="-H windowsgui" -o ssh_tunnel.exe .
+        shell: bash
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssh-tunnel-windows
+          path: ssh_tunnel.exe
+          retention-days: 30
